@@ -1,128 +1,139 @@
-## What does this extension do?
+# Media Controls
 
-Show controls and information of the currently playing media in the panel.
+Show controls and information for the currently playing media in the GNOME Shell panel.
+
+Maintained fork of [cliffniff/media-controls](https://github.com/cliffniff/media-controls),
+kept working on current Fedora / GNOME Shell releases.
+
+| | |
+|---|---|
+| UUID | `mediacontrols@cliffniff.github.com` |
+| Version | 2.4.6 |
+| Supported GNOME Shell | 45 – 51 (Fedora 41 – 45) |
+| License | MIT (see [LICENSE](./LICENSE)) |
 
 ## Features
 
-- Customize the extension the way you want it
-- Basic media controls (play/pause/next/previous/loop/shuffle/seek)
-- Mouse actions lets you run different actions via left/middle/right/scroll.
-- Popup with album art and a slider to control the playback
-- Scrolling animations
-- Blacklist players
+- Panel button with player icon, track label and playback controls
+- Full controls: play/pause, next/previous, loop, shuffle, seek
+- Popup menu with album art and a seek slider
+- Per-mouse-button actions (left/middle/right/scroll), configurable
+- Scrolling label animation with adjustable speed and pause
+- Element and label ordering, fixed label width, icon colouring
+- Player blacklist
+- Optional hiding of GNOME's built-in media notification
+- Configurable panel position and index
 
----
+## Installation
 
-## How to install
-
-#### Install from extensions.gnome.org (Recommended)
-
-[<img src="assets/images/ego.png" height="100">](https://extensions.gnome.org/extension/4470/media-controls/)
-
-#### Manual installation (Local Build)
-
-Install from source:
+### From source (recommended for this fork)
 
 ```bash
-# Prerequisites: pnpm, glib2-devel (for glib-compile-resources)
-# Fedora: sudo dnf install pnpm glib2-devel
+# Prerequisites: pnpm and glib2-devel (for glib-compile-resources)
+sudo dnf install pnpm glib2-devel
 
-# Build
 pnpm install
-pnpm build
-
-# Install locally
+pnpm run build
 pnpm run ext:install
+```
 
-# Enable (requires GNOME Shell restart after install)
-# Restart shell: Alt+F2, type 'r', press Enter
+Then restart GNOME Shell so it picks up the new extension metadata, and enable:
+
+```bash
 pnpm run ext:enable
 ```
 
-> **Note:** After installing, GNOME Shell must be restarted (log out/in or Alt+F2 → `r`) before enabling the extension.
+**Restarting the shell:** on Wayland (the Fedora default) Alt+F2 → `r` does *not* work.
+Log out and back in, or run `killall -3 gnome-shell`. On X11, Alt+F2 → `r` works.
 
----
+GNOME Shell caches extension metadata at startup, so a freshly installed build still
+reports as "Out of Date" until the shell restarts. This is expected, not a build error.
 
-## Reporting issues
+### From extensions.gnome.org
 
-- Make sure your issue isn't a duplicate
-- Include the following information when creating the issue,
-  - Extension version
-  - Gnome version
-  - Your distribution
-  - A screenshot if it is possible
+The e.g.o listing is upstream's and may lag behind this fork. Prefer building from
+source for the supported Shell versions.
 
----
+## Usage
+
+Open the extension preferences to configure it:
+
+```bash
+pnpm run ext:prefs
+```
+
+Settings cover panel elements and their order, labels, icon appearance, mouse actions,
+scroll behaviour, keyboard shortcut, panel position, the player blacklist, and whether to
+hide GNOME's built-in media notification.
 
 ## Development
 
-This project uses pnpm for package management and script execution. Make sure you have pnpm installed.
+The project uses [pnpm](https://pnpm.io/) for package management and script execution.
 
-### Available Scripts
+### Scripts
 
-**Building:**
-- `pnpm build` - Build the extension
-- `pnpm release` - Build release version (strips debug code)
+| Command | What it does |
+|---------|--------------|
+| `pnpm run build` | Clean, copy sources, compile the gresource, pack the `.zip` into `dist/builds/` |
+| `pnpm run debug` | Run a nested GNOME Shell session for debugging |
+| `pnpm run format` | Format sources with Prettier |
+| `pnpm run translations` | Re-extract and merge translation files |
+| `pnpm run ext:install` | Install the built `.zip` |
+| `pnpm run ext:uninstall` | Uninstall the extension |
+| `pnpm run ext:enable` / `ext:disable` | Toggle the extension |
+| `pnpm run ext:prefs` | Open the preferences window |
 
-**Development:**
-- `pnpm debug` - Run a nested gnome session for debugging
-- `pnpm translations` - Update translation files
+There is no `pnpm release` script; `pnpm run build` is the only build.
 
-**Extension Management:**
-- `pnpm run ext:install` - Install the extension
-- `pnpm run ext:uninstall` - Uninstall the extension
-- `pnpm run ext:enable` - Enable the extension
-- `pnpm run ext:disable` - Disable the extension
-- `pnpm run ext:prefs` - Open extension preferences
+### Project layout
 
-### Quick Start for Contributors
+```
+src/                    Extension source
+  extension.js          Entry point: player discovery, panel button lifecycle
+  prefs.js              Preferences window
+  metadata.json         UUID, name, version, supported shell-version
+  helpers/shell/        PanelButton, PlayerProxy, MenuSlider, ScrollingLabel
+  helpers/prefs/        Preferences widgets
+  types/                Enums and D-Bus type definitions
+  utils/                Shared helpers (shell-only vs prefs-only)
+assets/                 Gresource manifest, gschema, .ui files, translations, images
+dist/                   Build output (gitignored)
+```
 
-1. Clone the repository
-2. Install dependencies: `pnpm install`
-3. Build and install: `pnpm build && pnpm run ext:install`
-4. Enable the extension (after shell restart): `pnpm run ext:enable`
-5. Open preferences to test: `pnpm run ext:prefs`
+### Testing a change
 
-For active development, use `pnpm debug` (Wayland) for testing changes.
+`pnpm run debug` starts a nested shell, but it only shows the extension if that shell
+sees an installed copy. For a reliable check against a specific Shell version — and to
+prove the panel button actually builds rather than merely loading — see the nested-shell
+harness in the [collection README](../README.md#3-test-in-a-nested-shell--do-not-trust-enabled).
 
----
+## Reporting issues
 
-## Get involved
+Include your extension version, GNOME Shell version, distribution, and a screenshot if
+possible. For runtime failures, attach the relevant output of:
 
-Any type of contribution is appreciated! If you have any suggestions for new features feel free to open a new issue.
+```bash
+journalctl --user -b -o cat | grep -i 'media controls'
+```
 
-If you are interested in translating, download the [po file](https://github.com/sakithb/media-controls/blob/main/assets/locale/mediacontrols%40cliffniff.github.com.pot) and translate it. Then open a pull request with the translated file. You can use [Gtranslator](https://flathub.org/apps/org.gnome.Gtranslator) or [Poedit](https://flathub.org/apps/net.poedit.Poedit) to translate.
+## Updating for a new GNOME Shell release
 
-If you are interested in contributing code. There are no specific guidelines for contributing. Just make sure you follow the coding style of the project. To update the translation files run `pnpm run translations` in the extensions directory after your changes are done. This will update the files in the locale folder.
+The full procedure — extracting the Shell's real JS from `libshell-NN.so`, the nested-shell
+verification harness, and a table of known API breakages — lives in the
+[collection README](../README.md#updating-an-extension-for-a-new-gnome-shell-release).
 
-<a href="https://github.com/sakithb/media-controls/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=sakithb/media-controls" />
-</a>
+Checklist for this extension specifically:
 
-Made with [contrib.rocks](https://contrib.rocks).
+1. Add the new major to `shell-version` in `src/metadata.json`.
+2. Bump `version-name`.
+3. Grep the extension for Shell APIs and confirm each still exists:
+   `St.BoxLayout` orientation, `PopupMenu.PopupBaseMenuItem`, `PanelMenu.Button`,
+   `Mpris.MprisSource`, `Main.panel.statusArea`.
+4. Run the nested-shell harness with a fake MPRIS player and confirm zero `CRITICAL` and
+   zero `JS ERROR` lines across an add-player → remove-player cycle.
+5. Rebuild, reinstall, restart the shell, then verify in the live session.
 
-## Screenshots
+## Credits
 
-#### Popup menu
-
-[<img src="assets/images/popup.png" width="400">]()
-
-#### General settings
-
-[<img src="assets/images/prefs_general.png" width="400">]()
-
-#### Panel settings
-
-[<img src="assets/images/prefs_panel.png" width="400">]()
-
-#### Position settings
-
-[<img src="assets/images/prefs_positions.png" width="400">]()
-
-#### Shortcut settings
-
-[<img src="assets/images/prefs_shortcuts.png" width="400">]()
-
-#### Other settings
-
-[<img src="assets/images/prefs_other.png" width="400">]()
+Forked from [cliffniff/media-controls](https://github.com/cliffniff/media-controls)
+(originally by Marcus Heine). Translation files and feature set are inherited from upstream.

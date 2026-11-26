@@ -581,11 +581,18 @@ export default class MediaControls extends Extension {
             playerProxy.onChanged("IsPinned", this.setActivePlayer.bind(this));
             playerProxy.onChanged("PlaybackStatus", this.setActivePlayer.bind(this));
             playerProxy.onChanged("IsInvalid", () => {
+                // setActivePlayer() may destroy panelBtn when this was the last player;
+                // only refresh if it survived, else we touch a disposed actor.
                 this.setActivePlayer();
-                this.panelBtn?.updateWidgets(WidgetFlags.MENU_PLAYERS);
+                if (this.panelBtn != null) {
+                    this.panelBtn.updateWidgets(WidgetFlags.MENU_PLAYERS);
+                }
             });
             this.playerProxies.set(busName, playerProxy);
             this.panelBtn?.updateWidgets(WidgetFlags.MENU_PLAYERS);
+            // `validatePlayer()` runs during initPlayer(), before the IsInvalid listener
+            // above exists, so activate explicitly or the first player never gets a button.
+            this.setActivePlayer();
         } catch (e) {
             errorLog("Failed to add player:", busName, e);
         }
@@ -598,10 +605,16 @@ export default class MediaControls extends Extension {
      */
     removePlayer(busName) {
         debugLog("Removing player:", busName);
-        this.playerProxies.get(busName)?.onDestroy();
+        const playerProxy = this.playerProxies.get(busName);
+        playerProxy?.onDestroy();
         this.playerProxies.delete(busName);
-        this.panelBtn?.updateWidgets(WidgetFlags.MENU_PLAYERS);
+        // setActivePlayer() tears the button down when the last player is gone.
+        // Refresh widgets afterwards only if the button survived, otherwise we'd
+        // touch a disposed actor and Shell 51 raises "has been already disposed".
         this.setActivePlayer();
+        if (this.panelBtn != null) {
+            this.panelBtn.updateWidgets(WidgetFlags.MENU_PLAYERS);
+        }
     }
 
     /**
@@ -747,8 +760,19 @@ export default class MediaControls extends Extension {
      */
     removePanelButton() {
         debugLog("Removing panel button");
-        this.panelBtn?.destroy();
+        // Drop the reference first: destroying the actor is synchronous, and callers
+        // checking `panelBtn != null` must not see a half-disposed button.
+        const button = this.panelBtn;
         this.panelBtn = null;
+        if (button == null) {
+            return;
+        }
+        // The button may already have been disposed by the panel (e.g. its container
+        // was destroyed); calling destroy() again raises "has been already disposed".
+        if (button.isTornDown) {
+            return;
+        }
+        button.destroy();
     }
 
     /**

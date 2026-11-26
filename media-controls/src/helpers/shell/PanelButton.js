@@ -171,6 +171,7 @@ class PanelButton extends PanelMenu.Button {
         this.extension = extension;
         this.changeListenerIds = new Map();
         this.doubleTapSourceId = null;
+        this.isTornDown = false;
         this.updateWidgets(WidgetFlags.ALL);
         this.addProxyListeners();
         this.initActions();
@@ -211,7 +212,7 @@ class PanelButton extends PanelMenu.Button {
      * @returns {boolean}
      */
     isSamePlayer(playerProxy) {
-        return this.playerProxy.busName === playerProxy.busName;
+        return this.playerProxy != null && this.playerProxy.busName === playerProxy.busName;
     }
 
     /**
@@ -220,6 +221,9 @@ class PanelButton extends PanelMenu.Button {
      * @returns {void}
      */
     updateWidgets(flags) {
+        if (this.isTornDown) {
+            return;
+        }
         if (this.buttonBox == null) {
             this.buttonBox = new St.BoxLayout({
                 styleClass: "panel-button-box",
@@ -232,7 +236,9 @@ class PanelButton extends PanelMenu.Button {
                 style_class: "no-padding popup-menu-box",
                 activate: false,
             });
-            this.menuBox.set_vertical(true);
+            // set_vertical() was removed; set the St.BoxLayout orientation property
+            // after construction since Params.parse() rejects unknown ctor keys (Shell 51+)
+            this.menuBox.orientation = Clutter.Orientation.VERTICAL;
             this.menuBox.remove_style_class_name("popup-menu-item");
             this.menuBox.remove_all_children();
         }
@@ -312,7 +318,7 @@ class PanelButton extends PanelMenu.Button {
     addMenuPlayers() {
         if (this.menuPlayers == null) {
             this.menuPlayers = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
             });
         }
         if (this.menuPlayersTextBox == null) {
@@ -354,6 +360,9 @@ class PanelButton extends PanelMenu.Button {
                     pinClickAction.set_recognize_on_press(true);
                 }
                 pinClickAction.connect("recognize", () => {
+                    if (this.playerProxy == null) {
+                        return Clutter.EVENT_PROPAGATE;
+                    }
                     if (this.playerProxy.isPlayerPinned()) {
                         this.playerProxy.unpinPlayer();
                     } else {
@@ -365,6 +374,9 @@ class PanelButton extends PanelMenu.Button {
             } else {
                 const pinClickAction = new Clutter.ClickAction();
                 pinClickAction.connect("clicked", () => {
+                    if (this.playerProxy == null) {
+                        return;
+                    }
                     if (this.playerProxy.isPlayerPinned()) {
                         this.playerProxy.unpinPlayer();
                     } else {
@@ -387,7 +399,7 @@ class PanelButton extends PanelMenu.Button {
         } else if (this.menuPlayerIcons != null) {
             this.menuPlayerIcons.get_children().forEach((child) => child.destroy());
         }
-        const isPinned = this.playerProxy.isPlayerPinned();
+        const isPinned = this.playerProxy?.isPlayerPinned() ?? false;
         this.menuPlayersTextBoxPin.opacity = isPinned ? 255 : 160;
         if (this.menuPlayerIcons != null) {
             this.menuPlayerIcons.opacity = isPinned ? 160 : 255;
@@ -549,7 +561,7 @@ class PanelButton extends PanelMenu.Button {
     addMenuLabels() {
         if (this.menuLabels == null) {
             this.menuLabels = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
             });
         }
         if (this.menuLabelTitle != null) {
@@ -1187,22 +1199,35 @@ class PanelButton extends PanelMenu.Button {
     }
 
     /**
+     * @public
+     * @returns {void}
+     */
+    destroy() {
+        // Set before the C-side teardown so repeated destroy() calls are no-ops and
+        // updateWidgets() never touches a disposing actor (Shell 51+).
+        if (this.isTornDown) {
+            return;
+        }
+        this.isTornDown = true;
+        super.destroy();
+    }
+
+    /**
      * @private
      * @returns {void}
      */
     onDestroy() {
+        this.isTornDown = true;
+        // removeProxyListeners() needs playerProxy, so run it before nulling.
         this.removeProxyListeners();
         this.playerProxy = null;
-        // Null out references to child widgets before parent destroys them
+        // Child actors are disposed by Clutter when this actor is destroyed; calling
+        // destroy() on them here raises "has been already disposed" on Shell 51+.
         this.menuSlider = null;
         this.menuPlayers = null;
         this.menuImage = null;
         this.menuLabels = null;
         this.menuControls = null;
-        this.buttonIcon?.destroy();
-        this.buttonLabel?.destroy();
-        this.buttonControls?.destroy();
-        this.buttonBox?.destroy();
         this.buttonIcon = null;
         this.buttonLabel = null;
         this.buttonControls = null;
@@ -1212,9 +1237,6 @@ class PanelButton extends PanelMenu.Button {
         this.menuPlayersTextBoxIcon = null;
         this.menuPlayersTextBoxLabel = null;
         this.menuPlayersTextBoxPin = null;
-        if (this.menuPlayerIcons != null) {
-            this.menuPlayerIcons.get_children().forEach((child) => child.destroy());
-        }
         this.menuPlayerIcons = null;
         this.menuLabelTitle = null;
         this.menuLabelSubtitle = null;
